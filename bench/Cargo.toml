@@ -1,0 +1,12 @@
+[package]
+name = "slh-compare"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fast-slh = { path = "../rust" }
+slh-dsa = { path = "vendor/rustcrypto/slh-dsa", default-features = false }
+
+[profile.release]
+opt-level = 3

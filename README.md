@@ -5,6 +5,27 @@ This library models the byte-level behavior of all 12 parameter sets in the
 Run `lake build` with Elan to check the specification and proofs. The library
 uses Lean's standard library. The pinned Lean version is in `lean-toolchain`.
 
+## Rust implementation and proofs
+
+[fast-slh](rust/README.md) implements the 12 SHA2 and SHAKE parameter
+sets, including internal, pure and prehashed signing and verification.
+The [seven public refinement theorems](Proof/Correctness.lean) relate
+the Aeneas translation of the Rust methods to this Lean specification.
+See [proof scope, assumptions and reproduction](Proof/README.md).
+
+The [verification benchmarks](bench/README.md) compare single-call latency
+with RustCrypto on one core and with eight workers. The Rust conformance run
+uses the same 1,248 NIST samples as the spec.
+
+```sh
+cargo test --release --locked --manifest-path rust/Cargo.toml
+./bench/run.sh acvp
+RAYON_NUM_THREADS=1 python3 bench/verify.py --out bench/results/single
+./Proof/setup.sh
+./Proof/extract.sh
+./Proof/check.sh
+```
+
 ## Using the spec
 
 ```lean
