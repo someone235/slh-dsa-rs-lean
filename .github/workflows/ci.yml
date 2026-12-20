@@ -1,0 +1,55 @@
+name: Lean and Rust CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    name: Lean proofs and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Install Lean via Elan
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://elan.lean-lang.org/elan-init.sh |
+            sh -s -- -y --default-toolchain none --no-modify-path
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Install OpenSSL development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libssl-dev
+      - name: Build the pinned Aeneas Lean backend
+        run: ./Proof/setup.sh
+      - name: Check the specification, refinement proofs and axiom audit
+        run: |
+          lake --wfail build SLH
+          ./Proof/check.sh
+      - name: Test all 12 parameter sets against NIST ACVP vectors
+        run: python3 Tests/acvp.py --all
+
+  rust:
+    name: Rust tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          echo "RUSTUP_TOOLCHAIN=1.95.0" >> "$GITHUB_ENV"
+      - name: Run Rust tests with one worker
+        env:
+          RAYON_NUM_THREADS: '1'
+        run: cargo test --locked --manifest-path rust/Cargo.toml
+      - name: Run Rust tests in release mode
+        run: cargo test --release --locked --manifest-path rust/Cargo.toml
+      - name: Test all 12 parameter sets against NIST ACVP vectors
+        run: ./bench/run.sh acvp
