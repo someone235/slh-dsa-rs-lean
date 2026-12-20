@@ -77,21 +77,26 @@ def Randomness.Valid (p : Params) : Randomness → Prop
   | .hedged r => r.size = p.n
   | .failure => False
 
-/-- Algorithms 21–25. This specializes to pure SLH-DSA with ph = none and
-HashSLH-DSA with ph = some h, for every supported h. -/
+/-- For these twelve choices, the §10.2 policy agrees with the digest length
+threshold in footnote 18. The 11-byte DER identifier is excluded. -/
+theorem Prehash.meetsStrength_iff (ph : Prehash) (msg : ByteArray) :
+    ph.meetsStrength p = true ↔ 11 + 2 * p.n ≤ (ph.encode msg).size := by
+  rw [Prehash.meetsStrength, decide_eq_true_eq]
+  cases ph <;> simp only [Prehash.strengthBits, Prehash.encode, ByteArray.size_append,
+    size_bytes] <;> cases p <;> decide
+
+/-- Algorithms 21–25, for pure SLH-DSA and every HashSLH-DSA prehash.
+Functional correctness is independent of the §10.2 strength policy. -/
 theorem signFramed_correct (skSeed skPrf pkSeed : Option ByteArray)
     (sk pk msg ctx : ByteArray) (ph : Option Prehash) (rnd : Randomness)
     (keys : slhKeygen p s skSeed skPrf pkSeed = some (sk, pk))
-    (context : ctx.size ≤ 255) (supported : ∀ h, ph = some h → h.supported p = true)
-    (draw : rnd.Valid p) :
+    (context : ctx.size ≤ 255) (draw : rnd.Valid p) :
     ∃ sig, signFramed p s msg ctx ph sk rnd = some sig ∧
       sig.size = p.sigBytes ∧ verifyFramed p s msg sig ctx ph pk = true := by
   simp only [slhKeygen, bind, Option.bind_eq_some_iff] at keys
   obtain ⟨a, _, b, _, c, _, keys⟩ := keys
   have framed : ∃ m, frame p msg ctx ph = some m := by
-    cases ph with
-    | none => simp [frame, Nat.not_lt.mpr context]
-    | some h => simp [frame, Nat.not_lt.mpr context, supported h rfl]
+    cases ph <;> simp [frame, Nat.not_lt.mpr context]
   obtain ⟨m, hm⟩ := framed
   cases rnd with
   | failure => exact False.elim draw

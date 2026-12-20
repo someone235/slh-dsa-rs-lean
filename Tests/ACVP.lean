@@ -37,8 +37,16 @@ private def parameterSet (name : String) : Except String (Params × Suite) := do
 private def prehash (test : Json) : Except String (Option Prehash) := do
   match ← test.getObjValAs? String "hashAlg" with
   | "none" => return none
+  | "SHA2-224" => return some (.sha224 Tests.sha224)
   | "SHA2-256" => return some (.sha256 Tests.sha256)
+  | "SHA2-384" => return some (.sha384 Tests.sha384)
   | "SHA2-512" => return some (.sha512 Tests.sha512)
+  | "SHA2-512/224" => return some (.sha512_224 Tests.sha512_224)
+  | "SHA2-512/256" => return some (.sha512_256 Tests.sha512_256)
+  | "SHA3-224" => return some (.sha3_224 Tests.sha3_224)
+  | "SHA3-256" => return some (.sha3_256 Tests.sha3_256)
+  | "SHA3-384" => return some (.sha3_384 Tests.sha3_384)
+  | "SHA3-512" => return some (.sha3_512 Tests.sha3_512)
   | "SHAKE-128" => return some (.shake128 Tests.shake128)
   | "SHAKE-256" => return some (.shake256 Tests.shake256)
   | name => throw s!"unsupported prehash {name}"

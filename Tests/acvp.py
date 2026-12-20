@@ -14,6 +14,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "c719d09ba78c58c8a2083f0967c23fafb2e088bc"
 SOURCE = f"https://raw.githubusercontent.com/usnistgov/ACVP-Server/{REVISION}/gen-val/json-files"
+CASES_PER_SET = {"keyGen": 10, "sigGen": 52, "sigVer": 42}
 DIGESTS = {
     "keyGen": "37e3005b8c9592ea602157e46eb7d9cd17d95455b9c5fc0c1a1a4726609c8592",
     "sigGen": "88ebee9d9aa95a38cd4ecf6c0bb63668782c3af9a931acbcd6364f86e6693347",
@@ -46,13 +47,8 @@ def cases(mode, all_sets):
         params = group["parameterSet"]
         if not all_sets and params != "SLH-DSA-SHAKE-128f":
             continue
-        # FIPS 205 §10.2.2 gives four examples, two only for category 1.
-        hashes = {"none", "SHA2-512", "SHAKE-256"}
-        if params.endswith(("128f", "128s")):
-            hashes.update({"SHA2-256", "SHAKE-128"})
         for test in group.pop("tests"):
-            if test.get("hashAlg", "none") in hashes:
-                yield json.dumps({"mode": mode, **group, **test})
+            yield json.dumps({"mode": mode, **group, **test})
 
 
 def run_batch(records):
@@ -74,8 +70,9 @@ def main():
     records = []
     for mode in DIGESTS:
         selected = list(cases(mode, args.all))
-        if not selected:
-            raise ValueError(f"No vectors selected for {mode}")
+        expected = CASES_PER_SET[mode] * (12 if args.all else 1)
+        if len(selected) != expected:
+            raise ValueError(f"Expected {expected} {mode} vectors, selected {len(selected)}")
         print(f"{mode} — {len(selected)} vectors", flush=True)
         records.extend(selected)
     # Spread the slower signing groups across processes.

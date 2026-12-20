@@ -15,36 +15,67 @@ inductive Randomness where
   | hedged (addrnd : ByteArray)
   | failure
 
-/-- The four prehash functions explicitly listed in Algorithms 23 and 25. -/
+/-- HashSLH-DSA prehashes from the ACVP profile for Algorithms 23 and 25.
+SHA-512/224 and SHA-512/256 each require their own hash provider. -/
 inductive Prehash where
+  | sha224 (hash : Hash 28)
   | sha256 (hash : Hash 32)
+  | sha384 (hash : Hash 48)
   | sha512 (hash : Hash 64)
+  | sha512_224 (hash : Hash 28)
+  | sha512_256 (hash : Hash 32)
+  | sha3_224 (hash : Hash 28)
+  | sha3_256 (hash : Hash 32)
+  | sha3_384 (hash : Hash 48)
+  | sha3_512 (hash : Hash 64)
   | shake128 (xof : Xof)
   | shake256 (xof : Xof)
 
-/-- Following the suitability guidance in §10.2.2, this profile accepts
-the two 256-bit prehashes only for security category 1. -/
-def Prehash.supported (p : Params) : Prehash → Bool
-  | .sha256 _ | .shake128 _ => p.n == 16
-  | .sha512 _ | .shake256 _ => true
+/-- Classical strength in bits for the named primitives and output sizes
+below, taking the lower of collision and second-preimage strength (§10.2). -/
+def Prehash.strengthBits : Prehash → Nat
+  | .sha224 _ | .sha512_224 _ | .sha3_224 _ => 112
+  | .sha256 _ | .sha512_256 _ | .sha3_256 _ | .shake128 _ => 128
+  | .sha384 _ | .sha3_384 _ => 192
+  | .sha512 _ | .sha3_512 _ | .shake256 _ => 256
+
+/-- Optional §10.2 policy. Signing and verification accept every prehash. -/
+def Prehash.meetsStrength (p : Params) (ph : Prehash) : Bool :=
+  decide (8 * p.n ≤ ph.strengthBits)
+
+@[deprecated Prehash.meetsStrength (since := "2026-12-20")]
+abbrev Prehash.supported := Prehash.meetsStrength
+
+/-- DER tag, length and NIST hash algorithm OID 2.16.840.1.101.3.4.2.id. -/
+private def hashOid (id : UInt8) : ByteArray :=
+  ⟨#[0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, id]⟩
 
 /-- DER-encoded OID including tag and length, followed by PH(M). -/
 def Prehash.encode (msg : ByteArray) : Prehash → ByteArray
-  | .sha256 hash => toByte 0x0609608648016503040201 11 ++ bytes (hash msg)
-  | .sha512 hash => toByte 0x0609608648016503040203 11 ++ bytes (hash msg)
-  | .shake128 xof => toByte 0x060960864801650304020B 11 ++ bytes (xof 32 msg)
-  | .shake256 xof => toByte 0x060960864801650304020C 11 ++ bytes (xof 64 msg)
+  | .sha224 hash => hashOid 4 ++ bytes (hash msg)
+  | .sha256 hash => hashOid 1 ++ bytes (hash msg)
+  | .sha384 hash => hashOid 2 ++ bytes (hash msg)
+  | .sha512 hash => hashOid 3 ++ bytes (hash msg)
+  | .sha512_224 hash => hashOid 5 ++ bytes (hash msg)
+  | .sha512_256 hash => hashOid 6 ++ bytes (hash msg)
+  | .sha3_224 hash => hashOid 7 ++ bytes (hash msg)
+  | .sha3_256 hash => hashOid 8 ++ bytes (hash msg)
+  | .sha3_384 hash => hashOid 9 ++ bytes (hash msg)
+  | .sha3_512 hash => hashOid 10 ++ bytes (hash msg)
+  | .shake128 xof => hashOid 11 ++ bytes (xof 32 msg)
+  | .shake256 xof => hashOid 12 ++ bytes (xof 64 msg)
 
-/-- Message M′ shared by the two sides of each external interface. -/
+-- Preserve named calls to `frame (p := ...)` now that policy is separate.
+set_option linter.unusedVariables false in
+/-- Message M′ shared by both sides of each external interface.
+The encoding is independent of the parameter set. -/
 def frame (p : Params) (msg ctx : ByteArray) (ph : Option Prehash) : Option ByteArray :=
   if ctx.size > 255 then none
   else
     let context := toByte ctx.size 1 ++ ctx
     match ph with
     | none => some (toByte 0 1 ++ context ++ msg)
-    | some h =>
-      if h.supported p then some (toByte 1 1 ++ context ++ h.encode msg)
-      else none
+    | some h => some (toByte 1 1 ++ context ++ h.encode msg)
 
 def signFramed (p : Params) (s : Suite) (msg ctx : ByteArray) (ph : Option Prehash)
     (sk : ByteArray) (rnd : Randomness) : Option ByteArray := do
@@ -59,7 +90,7 @@ def slhSign (p : Params) (s : Suite) (msg ctx sk : ByteArray) (rnd : Randomness)
     Option ByteArray :=
   signFramed p s msg ctx none sk rnd
 
-/-- Algorithm 23, HashSLH-DSA. -/
+/-- Algorithm 23, HashSLH-DSA. Check `ph.meetsStrength p` separately for §10.2. -/
 def hashSlhSign (p : Params) (s : Suite) (msg ctx : ByteArray) (ph : Prehash)
     (sk : ByteArray) (rnd : Randomness) : Option ByteArray :=
   signFramed p s msg ctx (some ph) sk rnd
@@ -74,7 +105,7 @@ def verifyFramed (p : Params) (s : Suite) (msg sig ctx : ByteArray) (ph : Option
 def slhVerify (p : Params) (s : Suite) (msg sig ctx pk : ByteArray) : Bool :=
   verifyFramed p s msg sig ctx none pk
 
-/-- Algorithm 25, HashSLH-DSA. -/
+/-- Algorithm 25, HashSLH-DSA. Check `ph.meetsStrength p` separately for §10.2. -/
 def hashSlhVerify (p : Params) (s : Suite) (msg sig ctx : ByteArray) (ph : Prehash)
     (pk : ByteArray) : Bool :=
   verifyFramed p s msg sig ctx (some ph) pk

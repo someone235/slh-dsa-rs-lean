@@ -1,4 +1,4 @@
-// Test-only bindings. Inputs are borrowed Lean ByteArrays.
+// Test-only bindings. All Lean object arguments are borrowed.
 #include <lean/lean.h>
 #include <openssl/evp.h>
 #include <openssl/sha.h>
@@ -27,5 +27,18 @@ lean_obj_res slh_test_sha2(uint8_t use512, b_lean_obj_arg input) {
     uint8_t *dst = lean_sarray_cptr(output);
     if (!(use512 ? SHA512(data, size, dst) : SHA256(data, size, dst)))
         lean_internal_panic("OpenSSL SHA-2 failed");
+    return output;
+}
+
+lean_obj_res slh_test_digest(b_lean_obj_arg name, b_lean_obj_arg input) {
+    const EVP_MD *md = EVP_get_digestbyname(lean_string_cstr(name));
+    if (!md || EVP_MD_size(md) <= 0)
+        lean_internal_panic("OpenSSL prehash unavailable");
+    size_t len = EVP_MD_size(md);
+    lean_object *output = lean_alloc_sarray(1, len, len);
+    unsigned int written;
+    if (EVP_Digest(lean_sarray_cptr(input), lean_sarray_size(input),
+                   lean_sarray_cptr(output), &written, md, NULL) != 1 || written != len)
+        lean_internal_panic("OpenSSL prehash failed");
     return output;
 }

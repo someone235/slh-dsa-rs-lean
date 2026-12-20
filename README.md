@@ -26,13 +26,33 @@ are serialized as in Figures 15–17. All lengths at the API are in bytes.
 * `slhKeygen` takes three generator outcomes in SK.seed, SK.prf, PK.seed order.
   `none` represents a failed draw. A successful result is `some (sk, pk)`.
 * `slhSign` and `hashSlhSign` take `.deterministic`, `.hedged addrnd`, or
-  `.failure`. Failed draws, invalid lengths and unsupported prehashes return
-  `none`. The internal signer uses `none` for omitted optional randomness.
+  `.failure`. Failed draws and invalid lengths return `none`. The internal
+  signer uses `none` for omitted optional randomness.
 * `slhVerify` and `hashSlhVerify` return a Boolean. Both check the public key
   and signature lengths and enforce the 255-byte context limit.
-* HashSLH-DSA supports the four prehashes named in Algorithms 23 and 25.
-  Following §10.2.2, this profile accepts SHA-256 and SHAKE128 for category 1
-  and accepts SHA-512 and SHAKE256 for all three categories.
+* `hashSlhSign` and `hashSlhVerify` accept every combination of the 12
+  [ACVP prehashes](https://pages.nist.gov/ACVP/draft-livelsberger-acvp-slh-dsa.html)
+  and 12 SLH-DSA parameter sets. **Callers enforce the strength policy separately.**
+
+### Prehash strength
+
+To retain the parameter set's intended strength, check `ph.meetsStrength p`
+before signing or accepting a prehashed signature. This Boolean checks the
+named prehash against the 8n-bit collision and second-preimage strength
+guidance in [FIPS 205 §10.2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf#page=48).
+The old name `Prehash.supported` is a deprecated alias for this check.
+
+| Prehash | Digest bytes | Parameter sets meeting the guidance |
+| --- | ---: | --- |
+| SHA-224, SHA-512/224, SHA3-224 | 28 | None |
+| SHA-256, SHA-512/256, SHA3-256, SHAKE128 | 32 | 128s/f |
+| SHA-384, SHA3-384 | 48 | 128s/f, 192s/f |
+| SHA-512, SHA3-512, SHAKE256 | 64 | All |
+
+The table applies to both SHA2 and SHAKE suites. SHA-512/224 and SHA-512/256
+use their own standardized hash functions. Each prehash has a distinct
+[NIST object identifier](https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration)
+in the signed message.
 
 [Hash.lean](SLH/Hash.lean) takes SHAKE256 or the SHA-256/SHA-512 pair as
 length-indexed functions. Prehash providers are supplied independently.
@@ -44,9 +64,13 @@ data destruction and side-channel behavior are implementation obligations.
 ## Proofs and correspondence
 
 [Correctness.lean](SLH/Correctness.lean) proves that for generated keys, valid
-randomness, a supported mode and a valid context, signing succeeds and produces
-a signature of the specified length that verification accepts. The proof works
-for arbitrary length-correct hash functions. It establishes functional
+randomness and a valid context, signing succeeds and produces a signature of
+the specified length that verification accepts. This holds in pure mode and
+for every prehash, including cases where `meetsStrength` is false.
+Existing calls to `signFramed_correct` can drop the old `supported` proof argument.
+`Prehash.meetsStrength_iff` proves that for these choices the policy agrees
+with the 2n-byte digest threshold in §10.2, footnote 18. The proofs work
+for arbitrary length-correct hash functions. They establish functional
 consistency. Correspondence with the NIST text also relies on review and the
 independent test vectors below.
 
@@ -67,14 +91,14 @@ The test executable needs Python 3, a C compiler and OpenSSL development
 headers and libcrypto. Only the test executable links the [OpenSSL bindings](Tests/hashes.c).
 
 ```sh
-python3 Tests/acvp.py              # SHAKE-128f, 78 cases
-python3 Tests/acvp.py --all        # All parameter sets, 894 cases
+python3 Tests/acvp.py              # SHAKE-128f, 104 cases
+python3 Tests/acvp.py --all        # All parameter sets, 1,248 cases
 ```
 
 The [runner](Tests/acvp.py) checks SHA-256 digests and caches the pinned
 [NIST ACVP samples](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files)
-under `.lake/acvp`. The full run covers 120 key generation, 400 signing and
-374 verification cases. It excludes 354 of 1,248 cases that use prehash
-combinations outside this profile. It compares serialized keys and signatures
-byte for byte, verifies each generated signature and checks both valid and
-invalid verification samples. Use `-j 1` for a single worker.
+under `.lake/acvp`. The full run covers all 120 key generation, 624 signing
+and 504 verification cases, including 240 cases below the strength threshold.
+It compares serialized keys and signatures byte for byte, verifies each
+generated signature and checks both valid and invalid verification samples.
+Use `-j 1` for a single worker.
