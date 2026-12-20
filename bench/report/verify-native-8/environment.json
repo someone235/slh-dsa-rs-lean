@@ -1,0 +1,19 @@
+{
+  "command": [
+    "verify.py",
+    "--cpu",
+    "0-7",
+    "--acvp-root",
+    "../../..",
+    "--out",
+    "report/verify-native-8"
+  ],
+  "rustcrypto": "46c7b45b97e801b6089a822abd097c212c6ead84",
+  "acvp": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "affinity": "0-7",
+  "binary_sha256": "57c401cf1088918d30a64b8381c51227ae2bfbee9832e4ae290182256e9f8710",
+  "rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2\n",
+  "rustflags": "-C target-cpu=native",
+  "rayon_num_threads": "8"
+}

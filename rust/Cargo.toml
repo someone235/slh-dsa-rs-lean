@@ -1,0 +1,14 @@
+[package]
+name = "fast-slh"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+quantaegis-core = "=0.3.0"
+sha2 = "0.11"
+shake = "0.1"
+sha3 = "0.11"
+keccak = {version = "0.2", features=["parallel"]}
+hmac = "0.13"
+rayon = "1.11"
